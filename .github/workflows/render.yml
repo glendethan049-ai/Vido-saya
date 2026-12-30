@@ -1,0 +1,35 @@
+name: Render
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: { part: [0,1,2,3,4,5,6,7] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm i playwright@1 && npx playwright install --with-deps chromium
+      - name: Render bagian
+        run: |
+          A=$(( ${{ matrix.part }} * 216 )); B=$(( A + 215 )); [ $B -gt 1725 ] && B=1725
+          node render.mjs frames "$A-$B" 1 0.95 | grep -v PAGE
+      - uses: actions/upload-artifact@v4
+        with: { name: frames-${{ matrix.part }}, path: frames, retention-days: 1 }
+  gabung:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: frames-*, path: frames, merge-multiple: true }
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg && pip install numpy pillow
+      - run: |
+          test $(ls frames/f*.jpg | wc -l) -eq 1726
+          python3 audio.py
+          python3 subs.py frames work/words.json frames_sub
+          mkdir -p out && FRAMES=frames_sub bash finish.sh "18 Buronan"
+      - uses: actions/upload-artifact@v4
+        with: { name: video-18-buronan, path: out/18-Buronan.mp4 }
